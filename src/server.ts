@@ -5,6 +5,7 @@ import { env } from './config/env.js';
 import { healthRoutes } from './routes/health.js';
 import userRoutes from './routes/user.js';
 import paymentRoutes from './routes/payments.js';
+import telegramRoutes from './routes/telegram.js';
 
 async function start(): Promise<void> {
   const app = Fastify({ logger: true });
@@ -18,6 +19,7 @@ async function start(): Promise<void> {
   await app.register(healthRoutes);
   await app.register(userRoutes);
   await app.register(paymentRoutes);
+  await app.register(telegramRoutes);
 
   await app.listen({ port: env.port, host: env.host });
 }
