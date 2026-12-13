@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ПатентPay — Оплата авансового платежа</title>
+  <title>ПатентPay — Авансовый платёж по НДФЛ</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
@@ -103,15 +103,25 @@
     }
     input, select {
       width: 100%;
-      padding: 12px;
+      padding: 11px 12px;
       border-radius: 12px;
       border: 1px solid var(--border);
       background: var(--card-2);
       color: var(--text);
-      font-size: 15px;
+      font-size: 14px;
       outline: none;
     }
     input:focus, select:focus { border-color: var(--accent); }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+    }
     .row-between {
       display: flex;
       justify-content: space-between;
@@ -134,8 +144,11 @@
       background: var(--card-2);
       border-radius: 12px;
       padding: 10px 12px;
-      font-size: 13px;
+      font-size: 12px;
       border-left: 3px solid var(--accent-2);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
     }
     .months-grid {
       display: grid;
@@ -191,6 +204,19 @@
       padding: 14px;
       text-align: center;
     }
+    .qr-meta {
+      font-size: 12px;
+      color: #374151;
+      text-align: left;
+      background: #f9fafb;
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
     .qr-payload {
       margin-top: 8px;
       font-family: monospace;
@@ -221,10 +247,19 @@
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 10px 12px;
-      font-size: 13px;
+      font-size: 12px;
       display: flex;
       flex-direction: column;
       gap: 4px;
+    }
+    .receipt-details {
+      margin-top: 4px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--border);
+      font-family: monospace;
+      font-size: 11px;
+      word-break: break-all;
+      color: var(--muted);
     }
     .hidden { display: none; }
   </style>
@@ -234,7 +269,7 @@
     <div class="header">
       <div>
         <div class="brand-title" id="t-title">ПатентPay</div>
-        <div class="brand-sub" id="t-sub">Авансовый платёж • Комиссия 50 ₽</div>
+        <div class="brand-sub" id="t-sub">Авансовый платёж по НДФЛ • Комиссия 50 ₽</div>
       </div>
       <div class="lang-group">
         <button class="lang-btn active" data-lang="ru" onclick="setLang('ru')">RU</button>
@@ -254,15 +289,42 @@
           <label for="inn-input" id="t-inn-label" style="margin:0;">ИНН плательщика (12 цифр)</label>
           <button type="button" class="mini-btn" id="t-test-inn" onclick="fillTestInn()">Тест ИНН</button>
         </div>
-        <input id="inn-input" type="text" inputmode="numeric" maxlength="12" placeholder="771234567890" oninput="onInnInput()" />
+        <input id="inn-input" type="text" inputmode="numeric" maxlength="12" placeholder="771234567890" oninput="onProfileChange()" />
         <div id="inn-status" class="status"></div>
+
+        <div class="grid-2">
+          <div>
+            <label for="fio-input" id="t-fio-label">Ф. И. О.</label>
+            <input id="fio-input" type="text" placeholder="Иванов Иван Иванович" oninput="onProfileChange()" />
+          </div>
+          <div>
+            <label for="patent-input" id="t-patent-label">Серия и номер патента</label>
+            <input id="patent-input" type="text" placeholder="77 № 1234567890" oninput="onProfileChange()" />
+          </div>
+        </div>
+
         <div id="payer-card" class="payer-box hidden"></div>
       </div>
 
       <div class="card">
         <div>
-          <label for="region-select" id="t-region-label">Регион патента</label>
-          <select id="region-select" onchange="recalculate()"></select>
+          <label for="region-select" id="t-region-label">Какая область / регион патента</label>
+          <select id="region-select" onchange="onRegionChange()"></select>
+        </div>
+
+        <div class="grid-3">
+          <div>
+            <label for="rs-input" id="t-rs-label">Р/С (казначейство)</label>
+            <input id="rs-input" type="text" maxlength="20" value="03100643000000018500" oninput="onRequisitesChange()" />
+          </div>
+          <div>
+            <label for="kbk-input" id="t-kbk-label">КБК</label>
+            <input id="kbk-input" type="text" maxlength="20" value="18210102040011000110" oninput="onRequisitesChange()" />
+          </div>
+          <div>
+            <label for="oktmo-input" id="t-oktmo-label">ОКТМО</label>
+            <input id="oktmo-input" type="text" maxlength="11" value="45000000" oninput="onRequisitesChange()" />
+          </div>
         </div>
 
         <div>
@@ -271,7 +333,7 @@
         </div>
 
         <div class="summary-line">
-          <span id="t-tax-label">Налог в казначейство:</span>
+          <span id="t-tax-label">Авансовый платёж (НДФЛ):</span>
           <strong id="tax-val">0 ₽</strong>
         </div>
         <div class="summary-line">
@@ -288,16 +350,20 @@
 
       <div class="card hidden" id="qr-card">
         <div class="qr-box">
-          <div style="font-weight:700; margin-bottom:6px;" id="t-qr-title">Реквизиты / ГОСТ QR для банка</div>
+          <div style="font-weight:700; margin-bottom:4px;" id="t-qr-title">Реквизиты / Платёжная строка ГОСТ Р 56042-2014</div>
           <div style="font-size:12px; color:#4b5563;" id="qr-summary"></div>
+          <div class="qr-meta" id="qr-meta"></div>
           <div class="qr-payload" id="qr-payload"></div>
         </div>
-        <button class="confirm-btn" id="confirm-btn" onclick="confirmPayment()">Подтвердить оплату и сохранить чек</button>
+        <button class="confirm-btn" id="confirm-btn" onclick="confirmPayment()">Отметить как оплачено и сохранить чек</button>
       </div>
     </div>
 
     <div id="view-receipts" class="card hidden">
-      <div style="font-weight:700;" id="t-receipts-title">Сохранённые чеки</div>
+      <div class="row-between">
+        <div style="font-weight:700;" id="t-receipts-title">Сохранённые чеки</div>
+        <button type="button" class="mini-btn" onclick="loadReceipts()">Обновить</button>
+      </div>
       <div id="receipts-list" style="display:flex; flex-direction:column; gap:8px;"></div>
     </div>
   </div>
@@ -305,11 +371,13 @@
   <script>
     const API_BASE = 'https://patent-mini-app.onrender.com';
     const FIXED_FEE_RUB = 50;
+    const DEFAULT_RS = '03100643000000018500';
+    const DEFAULT_KBK = '18210102040011000110';
 
     const I18N = {
       ru: {
         title: 'ПатентPay',
-        sub: 'Авансовый платёж • Комиссия 50 ₽',
+        sub: 'Авансовый платёж по НДФЛ • Комиссия 50 ₽',
         tabPay: 'Оплата',
         tabReceipts: 'Мои чеки',
         innLabel: 'ИНН плательщика (12 цифр)',
@@ -317,23 +385,29 @@
         innHint: 'Введите 12 цифр ИНН физического лица',
         innOk: 'ИНН корректен по алгоритму ФНС',
         innErr: 'Некорректный ИНН (проверьте цифры)',
-        payerDemo: 'Данные проверены:',
-        regionLabel: 'Регион патента',
+        fioLabel: 'Ф. И. О.',
+        patentLabel: 'Серия и номер патента',
+        payerDemo: 'Профиль плательщика:',
+        regionLabel: 'Какая область / регион патента',
+        rsLabel: 'Р/С (казначейство)',
+        kbkLabel: 'КБК',
+        oktmoLabel: 'ОКТМО',
         monthsLabel: 'Срок оплаты (месяцев)',
-        taxLabel: 'Налог в казначейство:',
+        taxLabel: 'Авансовый платёж (НДФЛ):',
         feeLabel: 'Комиссия сервиса (фикс.):',
         totalLabel: 'Итого:',
         payBtn: 'Оплатить',
-        qrTitle: 'Платёжная строка ГОСТ Р 56042-2014',
+        qrTitle: 'Реквизиты / Платёжная строка ГОСТ Р 56042-2014',
         confirmBtn: 'Отметить как оплачено и сохранить чек',
         receiptsTitle: 'Сохранённые чеки',
-        emptyReceipts: 'Пока чеков нет. Проведите оплату во вкладке «Оплата».',
-        savedAlert: 'Чек сохранён в базе и добавлен в «Мои чеки»',
-        saveErr: 'Не удалось сохранить платёж на сервере'
+        emptyReceipts: 'Пока чеков нет. Сформируйте платёж во вкладке «Оплата» и сохраните чек.',
+        savedAlert: 'Чек сохранён и доступен в разделе «Мои чеки»',
+        saveErr: 'Не удалось сохранить платёж на сервере',
+        viewReceiptBtn: 'Посмотреть детали / QR'
       },
       uz: {
         title: 'PatentPay',
-        sub: "Bo'nak to'lovi • Komissiya 50 ₽",
+        sub: "NDFL bo'nak to'lovi • Komissiya 50 ₽",
         tabPay: "To'lov",
         tabReceipts: 'Cheklarim',
         innLabel: "To'lovchi STIR / INN (12 raqam)",
@@ -341,23 +415,29 @@
         innHint: "12 xonali jismoniy shaxs INN raqamini kiriting",
         innOk: "INN FNS algoritmi bo'yicha to'g'ri",
         innErr: "INN noto'g'ri, raqamlarni tekshiring",
-        payerDemo: "Ma'lumotlar tekshirildi:",
-        regionLabel: 'Patent hududi',
+        fioLabel: 'F. I. Sh. (FIO)',
+        patentLabel: 'Patent seriyasi va raqami',
+        payerDemo: "To'lovchi profili:",
+        regionLabel: 'Qaysi viloyat / patent hududi',
+        rsLabel: 'H/R (g‘aznachilik)',
+        kbkLabel: 'KBK',
+        oktmoLabel: 'OKTMO',
         monthsLabel: "To'lov muddati (oy)",
-        taxLabel: "G'aznachilikka soliq:",
+        taxLabel: "Bo'nak to'lovi (NDFL):",
         feeLabel: 'Servis komissiyasi (fiks.):',
         totalLabel: 'Jami:',
         payBtn: "To'lash",
-        qrTitle: "Bank QR satri (GOST R 56042-2014)",
+        qrTitle: "Rekvizitlar / Bank satri (GOST R 56042-2014)",
         confirmBtn: "To'landi deb belgilash va chekni saqlash",
         receiptsTitle: 'Saqlangan cheklar',
         emptyReceipts: "Hozircha cheklar yo'q.",
-        savedAlert: "Chek bazaga saqlandi va «Cheklarim» bo'limiga qo'shildi",
-        saveErr: "To'lovni serverga saqlab bo'lmadi"
+        savedAlert: "Chek saqlandi va «Cheklarim» bo'limida ko'rinadi",
+        saveErr: "To'lovni serverga saqlab bo'lmadi",
+        viewReceiptBtn: 'Tafsilot / QR'
       },
       tj: {
         title: 'ПатентPay',
-        sub: 'Пардохти пешакӣ • Комиссия 50 ₽',
+        sub: 'Пардохти пешакии НДФЛ • Комиссия 50 ₽',
         tabPay: 'Пардохт',
         tabReceipts: 'Чекҳои ман',
         innLabel: 'РМА / ИНН пардохткунанда (12 рақам)',
@@ -365,19 +445,25 @@
         innHint: '12 рақами ИНН-и шахси воқеиро ворид кунед',
         innOk: 'ИНН аз рӯи алгоритми ФНС дуруст аст',
         innErr: 'ИНН нодуруст аст, рақамҳоро санҷед',
-        payerDemo: 'Маълумот санҷида шуд:',
-        regionLabel: 'Минтақаи патент',
+        fioLabel: 'Н. Н. Н. (ФИО)',
+        patentLabel: 'Серия ва рақами патент',
+        payerDemo: 'Профили пардохткунанда:',
+        regionLabel: 'Кадом вилоят / минтақаи патент',
+        rsLabel: 'Ҳ/С (хазина)',
+        kbkLabel: 'КБК',
+        oktmoLabel: 'ОКТМО',
         monthsLabel: 'Мӯҳлати пардохт (моҳ)',
-        taxLabel: 'Андоз ба хазина:',
+        taxLabel: 'Пардохти пешакӣ (НДФЛ):',
         feeLabel: 'Комиссияи хизматрасонӣ (фикс.):',
         totalLabel: 'Ҳамагӣ:',
         payBtn: 'Пардохт кардан',
-        qrTitle: 'Сатри QR барои бонк (ГОСТ Р 56042-2014)',
+        qrTitle: 'Реквизитҳо / Сатри QR (ГОСТ Р 56042-2014)',
         confirmBtn: 'Ҳамчун пардохтшуда қайд ва сабт кардан',
         receiptsTitle: 'Чекҳои нигоҳдошташуда',
         emptyReceipts: 'Ҳоло чек нест.',
-        savedAlert: 'Чек дар база сабт шуд',
-        saveErr: 'Пардохтро дар сервер сабт кардан нашуд'
+        savedAlert: 'Чек сабт шуд ва дар «Чекҳои ман» дастрас аст',
+        saveErr: 'Пардохтро дар сервер сабт кардан нашуд',
+        viewReceiptBtn: 'Тафсилот / QR'
       }
     };
 
@@ -425,8 +511,6 @@
       { code: '20', name: { ru: 'Чеченская Республика', uz: 'Checheniston Respublikasi', tj: 'Ҷумҳурии Чеченистон' }, rate: 3410, oktmo: '96000000' },
       { code: '89', name: { ru: 'Ямало-Ненецкий АО', uz: 'Yamalo-Nenets AV', tj: 'ХМ Ямало-Ненец' }, rate: 18505, oktmo: '71900000' },
       { code: '76', name: { ru: 'Ярославская область', uz: 'Yaroslavl viloyati', tj: 'Вилояти Ярославл' }, rate: 10981, oktmo: '78000000' },
-
-      // Актуальные ставки на 2026 год по остальным субъектам РФ
       { code: '01', name: { ru: 'Республика Адыгея', uz: 'Adigeya Respublikasi', tj: 'Ҷумҳурии Адигея' }, rate: 8185, oktmo: '79000000' },
       { code: '04', name: { ru: 'Республика Алтай', uz: 'Oltoy Respublikasi', tj: 'Ҷумҳурии Олтой' }, rate: 7673, oktmo: '84000000' },
       { code: '06', name: { ru: 'Республика Ингушетия', uz: 'Ingushetiya Respublikasi', tj: 'Ҷумҳурии Ингушетия' }, rate: 6684, oktmo: '26000000' },
@@ -477,6 +561,7 @@
       innValid: false,
       lastQrPayload: '',
       receipts: [],
+      expandedReceiptId: null,
       isSaving: false
     };
 
@@ -497,6 +582,43 @@
       return tg?.initDataUnsafe?.user?.username || 'miniapp_user';
     }
 
+    function getStorageKey() {
+      return `patentpay_profile_${getTelegramId()}`;
+    }
+
+    function loadSavedProfile() {
+      try {
+        const raw = localStorage.getItem(getStorageKey());
+        if (!raw) return;
+        const p = JSON.parse(raw);
+        if (p.inn) document.getElementById('inn-input').value = p.inn;
+        if (p.fio) document.getElementById('fio-input').value = p.fio;
+        if (p.patent) document.getElementById('patent-input').value = p.patent;
+        if (p.regionCode) document.getElementById('region-select').value = p.regionCode;
+        if (p.rs) document.getElementById('rs-input').value = p.rs;
+        if (p.kbk) document.getElementById('kbk-input').value = p.kbk;
+        if (p.oktmo) document.getElementById('oktmo-input').value = p.oktmo;
+      } catch (err) {
+        console.error('loadSavedProfile error:', err);
+      }
+    }
+
+    function saveProfileLocal() {
+      try {
+        localStorage.setItem(getStorageKey(), JSON.stringify({
+          inn: document.getElementById('inn-input').value.trim(),
+          fio: document.getElementById('fio-input').value.trim(),
+          patent: document.getElementById('patent-input').value.trim(),
+          regionCode: document.getElementById('region-select').value,
+          rs: document.getElementById('rs-input').value.trim(),
+          kbk: document.getElementById('kbk-input').value.trim(),
+          oktmo: document.getElementById('oktmo-input').value.trim()
+        }));
+      } catch (err) {
+        console.error('saveProfileLocal error:', err);
+      }
+    }
+
     function validateInn12(inn) {
       const d = (inn || '').replace(/\D/g, '');
       if (d.length !== 12) return false;
@@ -509,6 +631,8 @@
     }
 
     async function syncUser(innValue = null) {
+      const fio = document.getElementById('fio-input').value.trim();
+      const patent = document.getElementById('patent-input').value.trim();
       try {
         await fetch(`${API_BASE}/api/user`, {
           method: 'POST',
@@ -517,7 +641,9 @@
             telegram_id: getTelegramId(),
             username: getTelegramUsername(),
             language: state.lang.toUpperCase(),
-            inn: innValue && validateInn12(innValue) ? innValue : undefined
+            inn: innValue && validateInn12(innValue) ? innValue : undefined,
+            fio: fio || undefined,
+            patent_number: patent || undefined
           })
         });
       } catch (err) {
@@ -534,11 +660,17 @@
         state.receipts = rows.map(p => ({
           id: p.receipt_number || `CHK-${String(p.id).slice(0, 8)}`,
           inn: p.inn,
+          fio: p.fio || document.getElementById('fio-input').value.trim() || '—',
+          patent: p.patent_number || document.getElementById('patent-input').value.trim() || '—',
           regionName: p.region_name,
+          rs: p.personal_acc || DEFAULT_RS,
+          kbk: p.cbc || DEFAULT_KBK,
+          oktmo: p.oktmo || '—',
           months: p.months,
           tax: Number(p.tax_amount_rub),
           fee: Number(p.service_fee_rub ?? FIXED_FEE_RUB),
           total: Number(p.total_amount_rub),
+          payload: p.gost_qr_payload || '',
           date: p.created_at ? new Date(p.created_at).toLocaleString('ru-RU') : new Date().toLocaleString('ru-RU')
         }));
         updateReceiptsTabTitle();
@@ -550,43 +682,73 @@
 
     function fillTestInn() {
       document.getElementById('inn-input').value = '500100732259';
-      onInnInput();
+      if (!document.getElementById('fio-input').value.trim()) {
+        document.getElementById('fio-input').value = 'Абдуллаев Азиз Рустамович';
+      }
+      if (!document.getElementById('patent-input').value.trim()) {
+        document.getElementById('patent-input').value = '77 № 2600123456';
+      }
+      onProfileChange();
     }
 
-    function onInnInput() {
+    function onRegionChange() {
+      const code = document.getElementById('region-select').value || '77';
+      const region = REGIONS.find(r => r.code === code) || REGIONS[0];
+      document.getElementById('oktmo-input').value = region.oktmo;
+      if (!document.getElementById('rs-input').value.trim()) {
+        document.getElementById('rs-input').value = DEFAULT_RS;
+      }
+      if (!document.getElementById('kbk-input').value.trim()) {
+        document.getElementById('kbk-input').value = DEFAULT_KBK;
+      }
+      saveProfileLocal();
+      recalculate();
+    }
+
+    function onRequisitesChange() {
+      saveProfileLocal();
+      if (!document.getElementById('qr-card').classList.contains('hidden')) {
+        startPayment();
+      }
+    }
+
+    function onProfileChange() {
       const t = I18N[state.lang];
       const val = document.getElementById('inn-input').value.replace(/\D/g, '');
       document.getElementById('inn-input').value = val;
+      const fio = document.getElementById('fio-input').value.trim();
+      const patent = document.getElementById('patent-input').value.trim();
       const statusEl = document.getElementById('inn-status');
       const payerCard = document.getElementById('payer-card');
+
+      saveProfileLocal();
 
       if (!val.length) {
         state.innValid = false;
         statusEl.textContent = t.innHint;
         statusEl.className = 'status';
-        payerCard.classList.add('hidden');
-        return;
-      }
-
-      if (val.length < 12) {
+      } else if (val.length < 12) {
         state.innValid = false;
         statusEl.textContent = `${t.innHint} (${val.length}/12)`;
         statusEl.className = 'status';
-        payerCard.classList.add('hidden');
-        return;
-      }
-
-      if (validateInn12(val)) {
+      } else if (validateInn12(val)) {
         state.innValid = true;
         statusEl.textContent = t.innOk;
         statusEl.className = 'status ok';
-        payerCard.classList.remove('hidden');
-        payerCard.innerHTML = `${t.payerDemo} <strong>ИНН ${val}</strong> • TG ID: ${getTelegramId()}`;
         syncUser(val);
       } else {
         state.innValid = false;
         statusEl.textContent = t.innErr;
         statusEl.className = 'status err';
+      }
+
+      if (state.innValid || fio || patent) {
+        payerCard.classList.remove('hidden');
+        payerCard.innerHTML = `
+          <div><strong>${t.payerDemo}</strong> ${fio || '—'}</div>
+          <div>${t.innLabel.split(' (')[0]}: <strong>${val || '—'}</strong> • ${t.patentLabel}: <strong>${patent || '—'}</strong></div>
+        `;
+      } else {
         payerCard.classList.add('hidden');
       }
     }
@@ -598,7 +760,7 @@
       renderRegions();
       renderMonths();
       recalculate();
-      onInnInput();
+      onProfileChange();
       renderReceipts();
       const inn = document.getElementById('inn-input').value.trim();
       syncUser(inn || null);
@@ -611,7 +773,12 @@
       document.getElementById('tab-pay-btn').textContent = t.tabPay;
       document.getElementById('t-inn-label').textContent = t.innLabel;
       document.getElementById('t-test-inn').textContent = t.testInn;
+      document.getElementById('t-fio-label').textContent = t.fioLabel;
+      document.getElementById('t-patent-label').textContent = t.patentLabel;
       document.getElementById('t-region-label').textContent = t.regionLabel;
+      document.getElementById('t-rs-label').textContent = t.rsLabel;
+      document.getElementById('t-kbk-label').textContent = t.kbkLabel;
+      document.getElementById('t-oktmo-label').textContent = t.oktmoLabel;
       document.getElementById('t-months-label').textContent = t.monthsLabel;
       document.getElementById('t-tax-label').textContent = t.taxLabel;
       document.getElementById('t-fee-label').textContent = t.feeLabel;
@@ -649,10 +816,13 @@
     function getCalc() {
       const code = document.getElementById('region-select').value || '77';
       const region = REGIONS.find(r => r.code === code) || REGIONS[0];
+      const rs = (document.getElementById('rs-input').value || DEFAULT_RS).trim();
+      const kbk = (document.getElementById('kbk-input').value || DEFAULT_KBK).trim();
+      const oktmo = (document.getElementById('oktmo-input').value || region.oktmo).trim();
       const tax = region.rate * state.months;
       const fee = FIXED_FEE_RUB;
       const total = tax + fee;
-      return { region, tax, fee, total };
+      return { region, rs, kbk, oktmo, tax, fee, total };
     }
 
     function recalculate() {
@@ -677,26 +847,38 @@
         alert(I18N[state.lang].innErr);
         return;
       }
-      const { region, tax, fee, total } = getCalc();
+      const fio = document.getElementById('fio-input').value.trim();
+      const patent = document.getElementById('patent-input').value.trim();
+      const { region, rs, kbk, oktmo, tax, fee, total } = getCalc();
+
+      const purposeParts = [`Авансовый платеж по НДФЛ за патент за ${state.months} мес.`];
+      if (patent) purposeParts.push(`патент ${patent}`);
+      if (fio) purposeParts.push(fio);
+
       const payload = [
         'ST00012',
         'Name=Казначейство России (ФНС России)',
-        'PersonalAcc=03100643000000018500',
+        `PersonalAcc=${rs}`,
         'BankName=ОТДЕЛЕНИЕ ТУЛА БАНКА РОССИИ//УФК по Тульской области, г Тула',
         'BIC=017003983',
         'CorrespAcc=40102810445370000059',
         'PayeeINN=7727406020',
         'KPP=770801001',
-        'CBC=18210102040011000110',
-        `OKTMO=${region.oktmo}`,
+        `CBC=${kbk}`,
+        `OKTMO=${oktmo}`,
         `Sum=${tax * 100}`,
         `PayerINN=${inn}`,
-        `Purpose=Авансовый платеж по НДФЛ за патент за ${state.months} мес.`
+        `Purpose=${purposeParts.join(', ')}`
       ].join('|');
 
       state.lastQrPayload = payload;
       document.getElementById('qr-summary').textContent =
-        `${region.name[state.lang]} • ${state.months} мес • Налог ${tax.toLocaleString('ru-RU')} ₽ + Комиссия ${fee} ₽ = ${total.toLocaleString('ru-RU')} ₽`;
+        `${region.name[state.lang]} • ${state.months} мес • Авансовый платёж ${tax.toLocaleString('ru-RU')} ₽ + Комиссия ${fee} ₽ = ${total.toLocaleString('ru-RU')} ₽`;
+      document.getElementById('qr-meta').innerHTML = `
+        <div><strong>Ф. И. О.:</strong> ${fio || '—'} • <strong>ИНН:</strong> ${inn}</div>
+        <div><strong>Патент:</strong> ${patent || '—'} • <strong>Область:</strong> ${region.name[state.lang]}</div>
+        <div><strong>Р/С:</strong> ${rs} • <strong>КБК:</strong> ${kbk} • <strong>ОКТМО:</strong> ${oktmo}</div>
+      `;
       document.getElementById('qr-payload').textContent = payload;
       document.getElementById('qr-card').classList.remove('hidden');
       document.getElementById('qr-card').scrollIntoView({ behavior: 'smooth' });
@@ -709,14 +891,16 @@
         alert(I18N[state.lang].innErr);
         return;
       }
-
-      const { region, tax } = getCalc();
+      const fio = document.getElementById('fio-input').value.trim();
+      const patent = document.getElementById('patent-input').value.trim();
+      const { region, rs, kbk, oktmo, tax, fee, total } = getCalc();
       const confirmBtn = document.getElementById('confirm-btn');
       state.isSaving = true;
       confirmBtn.disabled = true;
 
       try {
         await syncUser(inn);
+        const payloadToSave = state.lastQrPayload || `ST00012|PersonalAcc=${rs}|CBC=${kbk}|OKTMO=${oktmo}|PayerINN=${inn}|Sum=${tax * 100}`;
 
         const res = await fetch(`${API_BASE}/api/payments`, {
           method: 'POST',
@@ -724,11 +908,18 @@
           body: JSON.stringify({
             telegram_id: getTelegramId(),
             inn,
+            fio: fio || undefined,
+            patent_number: patent || undefined,
             region_code: region.code,
             region_name: region.name.ru,
+            personal_acc: rs,
+            cbc: kbk,
+            oktmo,
             months: state.months,
             tax_amount_rub: tax,
-            gost_qr_payload: state.lastQrPayload || `ST00012|PayerINN=${inn}|Sum=${tax * 100}`,
+            service_fee_rub: fee,
+            total_amount_rub: total,
+            gost_qr_payload: payloadToSave,
             status: 'paid'
           })
         });
@@ -738,6 +929,27 @@
         }
 
         await loadReceipts();
+        if (!state.receipts.length) {
+          state.receipts.unshift({
+            id: `CHK-${Date.now().toString().slice(-6)}`,
+            inn,
+            fio: fio || '—',
+            patent: patent || '—',
+            regionName: region.name[state.lang],
+            rs,
+            kbk,
+            oktmo,
+            months: state.months,
+            tax,
+            fee,
+            total,
+            payload: payloadToSave,
+            date: new Date().toLocaleString('ru-RU')
+          });
+          updateReceiptsTabTitle();
+          renderReceipts();
+        }
+
         document.getElementById('qr-card').classList.add('hidden');
         alert(I18N[state.lang].savedAlert);
       } catch (err) {
@@ -749,6 +961,11 @@
       }
     }
 
+    function toggleReceiptDetails(id) {
+      state.expandedReceiptId = state.expandedReceiptId === id ? null : id;
+      renderReceipts();
+    }
+
     function renderReceipts() {
       const t = I18N[state.lang];
       const list = document.getElementById('receipts-list');
@@ -756,13 +973,22 @@
         list.innerHTML = `<div style="color:var(--muted); font-size:13px;">${t.emptyReceipts}</div>`;
         return;
       }
-      list.innerHTML = state.receipts.map(r => `
-        <div class="receipt-item">
-          <div class="row-between"><strong>${r.id}</strong><span>${r.date}</span></div>
-          <div>ИНН: <strong>${r.inn}</strong> • ${r.regionName} (${r.months} мес.)</div>
-          <div>Налог: ${r.tax.toLocaleString('ru-RU')} ₽ + Комиссия: ${r.fee} ₽ = <strong>${r.total.toLocaleString('ru-RU')} ₽</strong></div>
-        </div>
-      `).join('');
+      list.innerHTML = state.receipts.map(r => {
+        const isOpen = state.expandedReceiptId === r.id;
+        return `
+          <div class="receipt-item">
+            <div class="row-between"><strong>${r.id}</strong><span>${r.date}</span></div>
+            <div><strong>Ф. И. О.:</strong> ${r.fio} • <strong>ИНН:</strong> ${r.inn}</div>
+            <div><strong>Патент:</strong> ${r.patent} • <strong>Область:</strong> ${r.regionName} (${r.months} мес.)</div>
+            <div><strong>Р/С:</strong> ${r.rs} • <strong>КБК:</strong> ${r.kbk} • <strong>ОКТМО:</strong> ${r.oktmo}</div>
+            <div>Авансовый платёж: ${r.tax.toLocaleString('ru-RU')} ₽ + Комиссия: ${r.fee} ₽ = <strong>${r.total.toLocaleString('ru-RU')} ₽</strong></div>
+            <div style="margin-top:4px;">
+              <button type="button" class="mini-btn" onclick="toggleReceiptDetails('${r.id}')">${t.viewReceiptBtn}</button>
+            </div>
+            ${isOpen ? `<div class="receipt-details">${r.payload || 'Строка ST00012 не указана'}</div>` : ''}
+          </div>
+        `;
+      }).join('');
     }
 
     function switchTab(tab) {
@@ -777,9 +1003,11 @@
 
     applyTexts();
     renderRegions();
+    loadSavedProfile();
+    onRegionChange();
     renderMonths();
     recalculate();
-    onInnInput();
+    onProfileChange();
     renderReceipts();
     syncUser();
     loadReceipts();
