@@ -212,6 +212,10 @@
       font-size: 14px;
       cursor: pointer;
     }
+    .confirm-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
     .receipt-item {
       background: var(--card-2);
       border: 1px solid var(--border);
@@ -299,6 +303,7 @@
   </div>
 
   <script>
+    const API_BASE = 'https://patent-mini-app.onrender.com';
     const FIXED_FEE_RUB = 50;
 
     const I18N = {
@@ -312,7 +317,7 @@
         innHint: 'Введите 12 цифр ИНН физического лица',
         innOk: 'ИНН корректен по алгоритму ФНС',
         innErr: 'Некорректный ИНН (проверьте цифры)',
-        payerDemo: 'Данные проверены (демо-профиль):',
+        payerDemo: 'Данные проверены:',
         regionLabel: 'Регион патента',
         monthsLabel: 'Срок оплаты (месяцев)',
         taxLabel: 'Налог в казначейство:',
@@ -323,7 +328,8 @@
         confirmBtn: 'Отметить как оплачено и сохранить чек',
         receiptsTitle: 'Сохранённые чеки',
         emptyReceipts: 'Пока чеков нет. Проведите оплату во вкладке «Оплата».',
-        savedAlert: 'Чек сохранён в «Мои чеки»'
+        savedAlert: 'Чек сохранён в базе и добавлен в «Мои чеки»',
+        saveErr: 'Не удалось сохранить платёж на сервере'
       },
       uz: {
         title: 'PatentPay',
@@ -335,7 +341,7 @@
         innHint: "12 xonali jismoniy shaxs INN raqamini kiriting",
         innOk: "INN FNS algoritmi bo'yicha to'g'ri",
         innErr: "INN noto'g'ri, raqamlarni tekshiring",
-        payerDemo: "Ma'lumotlar tekshirildi (demo):",
+        payerDemo: "Ma'lumotlar tekshirildi:",
         regionLabel: 'Patent hududi',
         monthsLabel: "To'lov muddati (oy)",
         taxLabel: "G'aznachilikka soliq:",
@@ -346,7 +352,8 @@
         confirmBtn: "To'landi deb belgilash va chekni saqlash",
         receiptsTitle: 'Saqlangan cheklar',
         emptyReceipts: "Hozircha cheklar yo'q.",
-        savedAlert: "Chek «Cheklarim» bo'limiga saqlandi"
+        savedAlert: "Chek bazaga saqlandi va «Cheklarim» bo'limiga qo'shildi",
+        saveErr: "To'lovni serverga saqlab bo'lmadi"
       },
       tj: {
         title: 'ПатентPay',
@@ -358,7 +365,7 @@
         innHint: '12 рақами ИНН-и шахси воқеиро ворид кунед',
         innOk: 'ИНН аз рӯи алгоритми ФНС дуруст аст',
         innErr: 'ИНН нодуруст аст, рақамҳоро санҷед',
-        payerDemo: 'Маълумот санҷида шуд (демо):',
+        payerDemo: 'Маълумот санҷида шуд:',
         regionLabel: 'Минтақаи патент',
         monthsLabel: 'Мӯҳлати пардохт (моҳ)',
         taxLabel: 'Андоз ба хазина:',
@@ -369,7 +376,8 @@
         confirmBtn: 'Ҳамчун пардохтшуда қайд ва сабт кардан',
         receiptsTitle: 'Чекҳои нигоҳдошташуда',
         emptyReceipts: 'Ҳоло чек нест.',
-        savedAlert: 'Чек дар «Чекҳои ман» сабт шуд'
+        savedAlert: 'Чек дар база сабт шуд',
+        saveErr: 'Пардохтро дар сервер сабт кардан нашуд'
       }
     };
 
@@ -384,7 +392,9 @@
       lang: 'ru',
       months: 1,
       innValid: false,
-      receipts: []
+      lastQrPayload: '',
+      receipts: [],
+      isSaving: false
     };
 
     const tg = window.Telegram?.WebApp;
@@ -394,6 +404,14 @@
       const langCode = tg.initDataUnsafe?.user?.language_code || '';
       if (langCode.startsWith('uz')) state.lang = 'uz';
       else if (langCode.startsWith('tg')) state.lang = 'tj';
+    }
+
+    function getTelegramId() {
+      return Number(tg?.initDataUnsafe?.user?.id) || 123456;
+    }
+
+    function getTelegramUsername() {
+      return tg?.initDataUnsafe?.user?.username || 'miniapp_user';
     }
 
     function validateInn12(inn) {
@@ -407,8 +425,47 @@
       return n[10] === c11 && n[11] === c12;
     }
 
+    async function syncUser(innValue = null) {
+      try {
+        await fetch(`${API_BASE}/api/user`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            telegram_id: getTelegramId(),
+            username: getTelegramUsername(),
+            language: state.lang.toUpperCase(),
+            inn: innValue && validateInn12(innValue) ? innValue : undefined
+          })
+        });
+      } catch (err) {
+        console.error('syncUser error:', err);
+      }
+    }
+
+    async function loadReceipts() {
+      try {
+        const res = await fetch(`${API_BASE}/api/payments/${getTelegramId()}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const rows = Array.isArray(data.payments) ? data.payments : [];
+        state.receipts = rows.map(p => ({
+          id: p.receipt_number || `CHK-${String(p.id).slice(0, 8)}`,
+          inn: p.inn,
+          regionName: p.region_name,
+          months: p.months,
+          tax: Number(p.tax_amount_rub),
+          fee: Number(p.service_fee_rub ?? FIXED_FEE_RUB),
+          total: Number(p.total_amount_rub),
+          date: p.created_at ? new Date(p.created_at).toLocaleString('ru-RU') : new Date().toLocaleString('ru-RU')
+        }));
+        updateReceiptsTabTitle();
+        renderReceipts();
+      } catch (err) {
+        console.error('loadReceipts error:', err);
+      }
+    }
+
     function fillTestInn() {
-      // Валидный по контрольным цифрам 12-значный ИНН для теста интерфейса
       document.getElementById('inn-input').value = '500100732259';
       onInnInput();
     }
@@ -441,8 +498,8 @@
         statusEl.textContent = t.innOk;
         statusEl.className = 'status ok';
         payerCard.classList.remove('hidden');
-        const tgUser = tg?.initDataUnsafe?.user;
-        payerCard.innerHTML = `${t.payerDemo} <strong>ИНН ${val}</strong>${tgUser?.id ? ` • TG ID: ${tgUser.id}` : ''}`;
+        payerCard.innerHTML = `${t.payerDemo} <strong>ИНН ${val}</strong> • TG ID: ${getTelegramId()}`;
+        syncUser(val);
       } else {
         state.innValid = false;
         statusEl.textContent = t.innErr;
@@ -460,6 +517,8 @@
       recalculate();
       onInnInput();
       renderReceipts();
+      const inn = document.getElementById('inn-input').value.trim();
+      syncUser(inn || null);
     }
 
     function applyTexts() {
@@ -552,6 +611,7 @@
         `Purpose=Авансовый платеж по НДФЛ за патент за ${state.months} мес.`
       ].join('|');
 
+      state.lastQrPayload = payload;
       document.getElementById('qr-summary').textContent =
         `${region.name[state.lang]} • ${state.months} мес • Налог ${tax.toLocaleString('ru-RU')} ₽ + Комиссия ${fee} ₽ = ${total.toLocaleString('ru-RU')} ₽`;
       document.getElementById('qr-payload').textContent = payload;
@@ -559,25 +619,51 @@
       document.getElementById('qr-card').scrollIntoView({ behavior: 'smooth' });
     }
 
-    function confirmPayment() {
+    async function confirmPayment() {
+      if (state.isSaving) return;
       const inn = document.getElementById('inn-input').value.trim();
-      const { region, tax, fee, total } = getCalc();
-      const rec = {
-        id: 'CHK-' + Math.floor(100000 + Math.random() * 900000),
-        inn,
-        regionName: region.name[state.lang],
-        months: state.months,
-        tax,
-        fee,
-        total,
-        tgId: tg?.initDataUnsafe?.user?.id || null,
-        date: new Date().toLocaleString('ru-RU')
-      };
-      state.receipts.unshift(rec);
-      updateReceiptsTabTitle();
-      renderReceipts();
-      document.getElementById('qr-card').classList.add('hidden');
-      alert(I18N[state.lang].savedAlert);
+      if (!validateInn12(inn)) {
+        alert(I18N[state.lang].innErr);
+        return;
+      }
+
+      const { region, tax } = getCalc();
+      const confirmBtn = document.getElementById('confirm-btn');
+      state.isSaving = true;
+      confirmBtn.disabled = true;
+
+      try {
+        await syncUser(inn);
+
+        const res = await fetch(`${API_BASE}/api/payments`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            telegram_id: getTelegramId(),
+            inn,
+            region_code: region.code,
+            region_name: region.name.ru,
+            months: state.months,
+            tax_amount_rub: tax,
+            gost_qr_payload: state.lastQrPayload || `ST00012|PayerINN=${inn}|Sum=${tax * 100}`,
+            status: 'paid'
+          })
+        });
+
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        await loadReceipts();
+        document.getElementById('qr-card').classList.add('hidden');
+        alert(I18N[state.lang].savedAlert);
+      } catch (err) {
+        console.error('confirmPayment error:', err);
+        alert(I18N[state.lang].saveErr);
+      } finally {
+        state.isSaving = false;
+        confirmBtn.disabled = false;
+      }
     }
 
     function renderReceipts() {
@@ -601,6 +687,9 @@
       document.getElementById('view-receipts').classList.toggle('hidden', tab !== 'receipts');
       document.getElementById('tab-pay-btn').classList.toggle('active', tab === 'pay');
       document.getElementById('tab-receipts-btn').classList.toggle('active', tab === 'receipts');
+      if (tab === 'receipts') {
+        loadReceipts();
+      }
     }
 
     applyTexts();
@@ -609,6 +698,8 @@
     recalculate();
     onInnInput();
     renderReceipts();
+    syncUser();
+    loadReceipts();
   </script>
 </body>
 </html>
